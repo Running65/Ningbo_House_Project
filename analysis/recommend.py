@@ -7,7 +7,7 @@
     基于 data/processed/clean_data.csv 给出：
       1) 推荐房源列表 + 每条推荐理由
       2) 市场时机建议（冷/正常/热，是否建议现在买）
-      3) 被排除的房源（长期未售 / 超预算）
+      3) 被排除的房源（超预算）；长期未售不硬排除，仅软性降分
 
 用法：
     python analysis/recommend.py                          # 用默认示例参数运行
@@ -19,16 +19,16 @@
     - 数据源：data/processed/clean_data.csv（清洗后 1096 条）
 """
 import csv
+import json
 import os
 import re
 
 # ==================== 配置区 ====================
 CLEAN_DATA_PATH = "data/processed/clean_data.csv"
 
-LONG_LIST_DAYS = 180          # 长期未售阈值（天），超过视为「长期未售」
+LONG_LIST_DAYS = 180          # 长期未售阈值（天），用于市场冷热统计与软性降分
 # 提示：当前数据里约 97% 房源挂牌超 180 天（大多为链家「1年前」统称），
-# 硬排除后推荐列表会非常少——这本身是「市场偏冷」的信号。
-# 若想保留更多候选，可改为「软性降分」而非硬排除（见方案文档第十节）。
+# 若硬排除会导致推荐列表几乎为空，故「长期未售」只做软性降分（见 score_house），不硬排除。
 BUDGET_TOLERANCE = 1.2        # 预算容忍系数：总价 > 预算×1.2 视为「远超负担」排除
 TOP_N = 5                     # 默认输出前 N 条推荐
 
@@ -122,11 +122,6 @@ def timing_advice(heat):
 
 
 # ==================== 匹配与排除 ====================
-def is_long_listing(r):
-    """是否长期未售（挂牌超阈值）。"""
-    return r['挂牌天数'] > LONG_LIST_DAYS
-
-
 def is_over_budget(r, budget):
     """是否远超预算（总价 > 预算 × 容忍系数）。"""
     try:
@@ -163,17 +158,22 @@ def match_area(r, area_min, area_max):
 
 
 def score_house(r, district_avg_price):
-    """性价比打分（TODO：权重可微调）。"""
+    """性价比打分（权重可微调）。
+
+    长期未售不硬排除，改为软性降分：挂牌越久分越低，但不会因此被排除。
+    """
     score = 0.0
     try:
         unit_price = float(r['单价(元/平)'])
         # 1) 单价优势：低于区域均价加分（最高 50 分）
         if district_avg_price and unit_price < district_avg_price:
             score += min(50, (district_avg_price - unit_price) / district_avg_price * 100)
-        # 2) 挂牌新鲜度：越近加分（最高 30 分）
+        # 2) 挂牌新鲜度：0~90 天加分（最高 30 分），90 天后温和降分（最多 -15 分）
         days = r['挂牌天数']
         if 0 <= days <= 90:
-            score += 30 - days / 3  # 90天 0分 → 0天 30分
+            score += 30 - days / 3            # 0天 30分 → 90天 0分
+        elif days > 90:
+            score -= min(15, (days - 90) / 30)  # 90天后开始温和降分，540天封顶 -15 分
         # 3) 关注度：越高加分（最高 20 分）
         follow = r['关注数数值']
         score += min(20, follow)
@@ -184,8 +184,8 @@ def score_house(r, district_avg_price):
 
 # ==================== 主函数 ====================
 def recommend(budget, district='不限', floor='不限', layout='不限',
-              area_min=None, area_max=None, top_n=TOP_N):
-    """主入口：返回推荐结果 + 市场建议 + 排除项。
+              area_min=None, area_max=None, top_n=TOP_N, save_json=True):
+    """主入口：返回推荐结果 + 市场建议 + 排除项，并可导出 recommend_result.json。
 
     参数：
         budget   int/float  预算（万元），必填
@@ -193,11 +193,14 @@ def recommend(budget, district='不限', floor='不限', layout='不限',
         floor    str        楼层偏好（低/中/高楼层），默认不限
         layout   str        户型（如「2室」），默认不限
         area_min/area_max   面积范围（㎡）
+        save_json bool      是否导出 data/processed/recommend_result.json，默认 True
     返回：
         dict {
             'market': 市场时机建议,
+            'heat': 市场冷热指标,
             'recommendations': [{房源信息, 理由列表, 得分}, ...],
-            'excluded': [{房源信息, 排除原因}, ...],
+            'excluded': [{房源信息, 排除原因}, ...],   # 完整排除项
+            'excluded_count': 排除项总数,
         }
     """
     rows = load_data()
@@ -220,11 +223,7 @@ def recommend(budget, district='不限', floor='不限', layout='不限',
     recommendations = []
     excluded = []
     for r in rows:
-        # 排除：长期未售
-        if is_long_listing(r):
-            excluded.append({'房源': f"{r['小区名']} {r['户型']}", '原因': '长期未售（挂牌超半年）'})
-            continue
-        # 排除：远超预算
+        # 硬排除仅保留「远超预算」；「长期未售」改为软性降分（见 score_house）
         if is_over_budget(r, budget):
             excluded.append({'房源': f"{r['小区名']} {r['户型']}", '原因': f"超预算（总价 {r['总价(万)']} 万 > 预算 {budget} 万 × 1.2）"})
             continue
@@ -273,12 +272,30 @@ def recommend(budget, district='不限', floor='不限', layout='不限',
     recommendations.sort(key=lambda x: -x['得分'])
     recommendations = recommendations[:top_n]
 
-    return {
+    result = {
         'market': market,
         'heat': heat,
         'recommendations': recommendations,
-        'excluded': excluded[:10],  # 只展示前 10 个排除项
+        'excluded': excluded,             # 完整排除项，供前端/JSON 使用
+        'excluded_count': len(excluded),
     }
+    if save_json:
+        save_result_json(result)
+    return result
+
+
+def save_result_json(result, path=None):
+    """把推荐结果导出为 JSON 文件，供前端（成员 C）对接。
+
+    JSON 顶层结构稳定：market / heat / recommendations / excluded / excluded_count。
+    """
+    if path is None:
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(project_root, 'data', 'processed', 'recommend_result.json')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(result, f, ensure_ascii=False, indent=2)
+    return path
 
 
 def print_result(result):
@@ -298,7 +315,8 @@ def print_result(result):
             print(f"     - {reason}")
     print()
     if result['excluded']:
-        print(f"[已排除] 共 {len(result['excluded'])} 套（示例前几条）：")
+        total = result.get('excluded_count', len(result['excluded']))
+        print(f"[已排除] 共 {total} 套（示例前几条）：")
         for ex in result['excluded'][:5]:
             print(f"     - {ex['房源']}：{ex['原因']}")
     print('=' * 60)
@@ -308,3 +326,4 @@ if __name__ == '__main__':
     # 示例：预算 100 万，象山县（当前仅象山/宁海两县有半年内新挂牌房源）
     result = recommend(budget=100, district='象山县')
     print_result(result)
+    print("\n[已导出] data/processed/recommend_result.json")
