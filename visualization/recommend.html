@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>宁波市二手房 · 购房推荐</title>
+<style>
+  body { background:#0f1c3f; color:#dce6f5; font-family:"Microsoft YaHei","PingFang SC",sans-serif; margin:0; }
+  .wrap { max-width:1140px; margin:0 auto; padding:16px 24px 40px; }
+  h1 { font-size:22px; margin:14px 0 4px; color:#f6c344; }
+  .sub { color:#8ea0c4; font-size:13px; margin-bottom:14px; }
+
+  /* 市场时机卡片 */
+  .market { background:#16264d; border:1px solid rgba(55,198,255,.25); border-radius:8px;
+            padding:14px 18px; margin-bottom:14px; display:flex; gap:24px; align-items:center; }
+  .market .verdict { font-size:20px; font-weight:bold; color:#37c6ff; white-space:nowrap; }
+  .market .detail { font-size:13px; color:#8ea0c4; line-height:1.7; }
+  .market .detail b { color:#dce6f5; }
+
+  /* 条件表单 */
+  .form { background:#16264d; border:1px solid rgba(246,195,68,.25); border-radius:8px;
+          padding:12px 18px; margin-bottom:14px; display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  .form label { font-size:13px; color:#8ea0c4; }
+  .form input, .form select { background:#0f1c3f; color:#dce6f5; border:1px solid #2a3f6e;
+          border-radius:4px; padding:5px 8px; font-size:13px; }
+  .form input { width:70px; }
+  .form button { background:#f6c344; color:#0f1c3f; border:none; border-radius:4px;
+          padding:6px 16px; font-size:13px; font-weight:bold; cursor:pointer; }
+  .form .count { margin-left:auto; font-size:13px; color:#8ea0c4; }
+
+  /* 推荐卡片 */
+  .cards { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
+  .card { background:#16264d; border:1px solid rgba(55,198,255,.18); border-radius:8px; padding:12px 16px; }
+  .card .title { font-size:15px; font-weight:bold; color:#f6c344; }
+  .card .score { float:right; color:#37c6ff; font-size:13px; }
+  .card .row { font-size:13px; color:#dce6f5; margin-top:6px; }
+  .card .row span { color:#8ea0c4; }
+  .card ul { margin:6px 0 0; padding-left:18px; font-size:12px; color:#8ea0c4; line-height:1.8; }
+  .empty { grid-column:1/-1; text-align:center; color:#8ea0c4; padding:30px 0;
+           border:1px dashed #2a3f6e; border-radius:8px; font-size:14px; }
+
+  /* 挂牌时长分布 */
+  #durationChart { background:#16264d; border-radius:8px; margin-top:16px; }
+  .foot { color:#8ea0c4; font-size:12px; margin-top:14px; line-height:1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>宁波市二手房 · 购房推荐</h1>
+  <div class="sub">引擎：analysis/recommend.py（成员B）· 前端：visualization/recommend.html（成员C）</div>
+
+  <div class="market">
+    <div class="verdict" id="mVerdict">—</div>
+    <div class="detail" id="mDetail"></div>
+  </div>
+
+  <div class="form" id="form">
+    <label>预算(万) <input type="number" id="fBudget" value="100" min="10" step="10"></label>
+    <label>行政区 <select id="fDistrict"></select></label>
+    <label>楼层 <select id="fFloor">
+      <option>不限</option><option>低楼层</option><option>中楼层</option><option>高楼层</option>
+    </select></label>
+    <label>户型 <select id="fLayout">
+      <option>不限</option><option>1室</option><option>2室</option><option>3室</option><option>4室</option><option>5室</option>
+    </select></label>
+    <label>面积(㎡) <input type="number" id="fAreaMin" placeholder="最小" style="width:60px"> -
+      <input type="number" id="fAreaMax" placeholder="最大" style="width:60px"></label>
+    <button type="button" onclick="resetForm()">重置</button>
+    <span class="count" id="hitCount"></span>
+  </div>
+
+  <div class="cards" id="cards"></div>
+  <div id="durationChart" style="width:1092px;height:360px;"></div>
+
+  <div class="foot">
+    数据来源：贝壳找房·宁波站（采集于 2026-11-25，共 1195 条，清洗后 1096 条），单价为挂牌价而非成交价。<br>
+    口径说明：「发布时间」字段中「1年前」为平台统称（含满一年及以上），市场时机判断基于该字段，结论偏保守，仅作参考。
+  </div>
+</div>
+<script src="echarts.min.js"></script>
+<script src="recommend_data.js"></script>
+<script>
+const BUDGET_TOLERANCE = 1.2;  // 与 recommend.py 配置一致：总价 > 预算×1.2 视为超预算
+
+// ---- 市场时机卡片 ----
+(function () {
+  const m = RECOMMEND.market, h = RECOMMEND.heat;
+  document.getElementById('mVerdict').textContent = m.verdict;
+  document.getElementById('mDetail').innerHTML =
+    '长期未售率 <b>' + (m.long_list_rate * 100).toFixed(1) + '%</b>' +
+    '（共 ' + h.long_list_count + ' / ' + h.total + ' 套挂牌超半年）· ' +
+    '平均关注 <b>' + h.avg_follow + '</b> 人/套<br>' + m.advice;
+})();
+
+// ---- 行政区下拉（从候选数据收集） ----
+(function () {
+  const set = new Set(['不限']);
+  RECOMMEND.recommendations.forEach(r => set.add(r['行政区']));
+  const sel = document.getElementById('fDistrict');
+  [...set].sort((a, b) => a === '不限' ? -1 : b === '不限' ? 1 : a.localeCompare(b, 'zh'))
+    .forEach(d => sel.add(new Option(d, d)));
+})();
+
+// ---- 表单筛选 + 推荐卡片 ----
+function filterRecs() {
+  const budget = parseFloat(document.getElementById('fBudget').value) || Infinity;
+  const district = document.getElementById('fDistrict').value;
+  const floor = document.getElementById('fFloor').value;
+  const layout = document.getElementById('fLayout').value;
+  const aMin = parseFloat(document.getElementById('fAreaMin').value);
+  const aMax = parseFloat(document.getElementById('fAreaMax').value);
+
+  const hits = RECOMMEND.recommendations.filter(r => {
+    const price = parseFloat(r['总价(万)']);
+    const area = parseFloat(r['面积']);
+    if (price > budget * BUDGET_TOLERANCE) return false;
+    if (district !== '不限' && r['行政区'] !== district) return false;
+    if (floor !== '不限' && !(r['楼层'] || '').includes(floor)) return false;
+    if (layout !== '不限' && !(r['户型'] || '').startsWith(layout)) return false;
+    if (!isNaN(aMin) && area < aMin) return false;
+    if (!isNaN(aMax) && area > aMax) return false;
+    return true;
+  });
+
+  document.getElementById('hitCount').textContent =
+    '符合条件的候选房源：' + hits.length + ' / ' + RECOMMEND.recommendations.length + ' 条';
+
+  const box = document.getElementById('cards');
+  box.innerHTML = '';
+  if (!hits.length) {
+    box.innerHTML = '<div class="empty">当前条件下无符合的候选房源，试试放宽预算或取消楼层/户型限制。</div>';
+    return;
+  }
+  hits.forEach(r => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML =
+      '<div class="title">' + r['小区'] + '<span class="score">得分 ' + r['得分'] + '</span></div>' +
+      '<div class="row">' + r['户型'] + ' · <span>面积</span> ' + r['面积'] + '㎡ · ' +
+      '<span>总价</span> ' + r['总价(万)'] + '万 · <span>单价</span> ' + r['单价'] + '元/平</div>' +
+      '<div class="row"><span>位置</span> ' + r['行政区'] + ' · <span>楼层</span> ' + (r['楼层'] || '未知') + '</div>' +
+      '<ul>' + r['理由'].map(x => '<li>' + x + '</li>').join('') + '</ul>';
+    box.appendChild(card);
+  });
+}
+
+function resetForm() {
+  document.getElementById('fBudget').value = RECOMMEND.query.budget;
+  document.getElementById('fDistrict').value = '不限';
+  ['fFloor', 'fLayout'].forEach(id => document.getElementById(id).value = '不限');
+  document.getElementById('fAreaMin').value = '';
+  document.getElementById('fAreaMax').value = '';
+  filterRecs();
+}
+document.getElementById('form').addEventListener('input', filterRecs);
+
+// ---- 挂牌时长分布图 ----
+(function () {
+  const chart = echarts.init(document.getElementById('durationChart'), 'dark');
+  chart.setOption({
+    backgroundColor: 'transparent',
+    title: { text: '挂牌时长分布', subtext: '「1年前发布」为平台统称，含满一年及以上', left: 'center', textStyle: { color: '#f6c344', fontSize: 15 } },
+    tooltip: { trigger: 'axis', formatter: p => p[0].name + '：' + p[0].value + ' 套（' + p[0].data[2] + '%）' },
+    xAxis: { type: 'category', data: RECOMMEND.durationDist.map(d => d[0]), axisLabel: { rotate: 20 } },
+    yAxis: { type: 'value', name: '房源数' },
+    series: [{
+      type: 'bar',
+      data: RECOMMEND.durationDist.map(d => [d[0], d[1], d[2]]),
+      itemStyle: { color: '#37c6ff' },
+      label: { show: true, position: 'top', formatter: p => p.value[1] + ' 套' }
+    }]
+  });
+})();
+
+filterRecs();
+</script>
+</body>
+</html>
