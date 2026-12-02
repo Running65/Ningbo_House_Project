@@ -15,6 +15,11 @@ numpy==2.5.3
 pyecharts==2.1.0
 openpyxl==3.1.5
 
+# ===== 加分项：实时 WebSocket 监控（模块5）=====
+fastapi                  # WebSocket 服务框架（若 Python 3.14 安装失败，退用 websockets 纯库）
+uvicorn                  # ASGI 服务器，运行 fastapi
+websockets               # WebSocket 协议实现（fastapi 依赖）
+
 # ===== 额外说明 =====
 # playwright 需要额外下载浏览器（项目已装到 D:\ms-playwright）：
 #   set PLAYWRIGHT_BROWSERS_PATH=D:\ms-playwright
