@@ -27,6 +27,8 @@ KPI_HTML = """
   .kpi .label { color:#8ea0c4; font-size:13px; }
   .kpi .value { font-size:28px; font-weight:bold; margin-top:4px; }
   .kpi.gold .value { color:#f6c344; } .kpi.cyan .value { color:#37c6ff; }
+  .data-note { max-width:1140px; margin:0 auto; padding:0 24px 10px;
+               color:#8ea0c4; font-size:12px; }
 </style>
 <div class="kpi-row">
   <div class="kpi cyan"><div class="label">在售房源（清洗后）</div><div class="value">{total} 套</div></div>
@@ -34,6 +36,7 @@ KPI_HTML = """
   <div class="kpi gold"><div class="label">单价中位数</div><div class="value">{median} 元/平</div></div>
   <div class="kpi cyan"><div class="label">覆盖行政区</div><div class="value">{districts} 个</div></div>
 </div>
+<p class="data-note">数据来源：贝壳找房·宁波站（采集于 2026-11-25，共 1195 条，清洗后 {total} 条）。本屏为单日挂牌快照，单价均为挂牌价而非成交价，不反映价格走势。</p>
 """
 
 

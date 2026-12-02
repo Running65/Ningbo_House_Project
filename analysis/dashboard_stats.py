@@ -14,9 +14,9 @@ stats['avgPrice'] = round(float(df['单价'].mean()))
 stats['medianPrice'] = round(float(df['单价'].median()))
 stats['districts'] = int(df['行政区'].nunique())
 
-# 图1/图6：各区平均单价，降序
-g = df.groupby('行政区')['单价'].agg(['mean', 'count']).sort_values('mean', ascending=False)
-stats['districtAvg'] = [[idx, round(r['mean']), int(r['count'])] for idx, r in g.iterrows()]
+# 图1/图6：各区单价中位数（主口径，右偏分布下比均值稳健）+ 均价（Tooltip 对照），按中位数降序
+g = df.groupby('行政区')['单价'].agg(['median', 'mean', 'count']).sort_values('median', ascending=False)
+stats['districtMed'] = [[idx, round(r['median']), round(r['mean']), int(r['count'])] for idx, r in g.iterrows()]
 
 # 图2：总价分箱（6 档，与 B 的 analysis.py price_bins 口径一致：左闭右开）
 bins = [(0, 50, '50万以下'), (50, 100, '50-100万'), (100, 150, '100-150万'),
@@ -48,7 +48,10 @@ with open('analysis/stats.json', 'w', encoding='utf-8') as f:
 js = "// 由 analysis/dashboard_stats.py 自动生成，勿手改；数据源 data/processed/clean_data.csv（B 清洗后口径，1096 条）\n"
 js += "const KPI = {total:%d, avgPrice:%d, medianPrice:%d, districts:%d};\n" % (
     stats['total'], stats['avgPrice'], stats['medianPrice'], stats['districts'])
-js += "const DISTRICT_AVG = %s;\n" % json.dumps(stats['districtAvg'], ensure_ascii=False)
+js += "const DISTRICT_MED = %s;\n" % json.dumps(stats['districtMed'], ensure_ascii=False)
+# 兼容旧 demo 页（page_demo/tab_demo）：[行政区, 均价, 房源数]，从 districtMed 派生
+js += "const DISTRICT_AVG = %s;\n" % json.dumps(
+    [[d[0], d[2], d[3]] for d in stats['districtMed']], ensure_ascii=False)
 js += "const PRICE_RANGES = %s;\n" % json.dumps(stats['priceRanges'], ensure_ascii=False)
 js += "const SCATTER = %s;\n" % json.dumps(stats['scatter'])
 js += "const BOX = %s;\n" % json.dumps(stats['box'], ensure_ascii=False)

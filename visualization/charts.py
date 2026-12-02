@@ -65,22 +65,28 @@ def _init(height: str = "420px") -> opts.InitOpts:
 
 
 def build_bar(df: pd.DataFrame) -> Bar:
-    """图1：各行政区平均单价柱状图（降序，Tooltip 附房源数）。"""
-    g = (df.groupby("行政区")["单价"].agg(["mean", "count"])
-         .sort_values("mean", ascending=False))
-    counts = json.dumps({k: int(v) for k, v in g["count"].items()}, ensure_ascii=False)
+    """图1：各行政区单价中位数柱状图（降序，Tooltip 附均价与样本量）。
+
+    口径说明：单价分布右偏（高价长尾），中位数比均值更稳健，
+    与 B 的 value_for_money「区域单价中位数」口径一致。
+    """
+    g = (df.groupby("行政区")["单价"].agg(["median", "mean", "count"])
+         .sort_values("median", ascending=False))
+    extra = json.dumps({k: [round(v), int(c)] for k, v, c in
+                        zip(g.index, g["mean"], g["count"])}, ensure_ascii=False)
     return (
         Bar(init_opts=_init())
         .add_xaxis(g.index.tolist())
-        .add_yaxis("平均单价(元/平)", [round(v) for v in g["mean"]],
+        .add_yaxis("单价中位数(元/平)", [round(v) for v in g["median"]],
                    itemstyle_opts=opts.ItemStyleOpts(color=GOLD))
         .set_global_opts(
-            title_opts=opts.TitleOpts(title="各行政区平均单价", subtitle="按均价降序"),
+            title_opts=opts.TitleOpts(title="各行政区单价中位数",
+                                      subtitle="中位数不受高价长尾影响，较均价更稳健"),
             xaxis_opts=opts.AxisOpts(axislabel_opts=opts.LabelOpts(rotate=30)),
             tooltip_opts=opts.TooltipOpts(
                 formatter=JsCode(
-                    "function(p){var c=%s[p.name]||0;"
-                    "return p.name+'<br/>均价：'+p.value+' 元/平<br/>在售：'+c+' 套';}" % counts)),
+                    "function(p){var e=%s[p.name]||[0,0];"
+                    "return p.name+'<br/>中位数：'+p.value+' 元/平<br/>均价：'+e[0]+' 元/平<br/>在售：'+e[1]+' 套';}" % extra)),
             datazoom_opts=[opts.DataZoomOpts(type_="inside")],
         )
     )
@@ -139,7 +145,7 @@ def build_box(df: pd.DataFrame) -> Boxplot:
         iqr = q3 - q1
         lo = float(sub[sub >= q1 - 1.5 * iqr].min())
         hi = float(sub[sub <= q3 + 1.5 * iqr].max())
-        names.append(name)
+        names.append(f"{name} (n={int(cnt)})")
         data.append([round(lo), round(q1), round(med), round(q3), round(hi)])
     return (
         Boxplot(init_opts=_init())
@@ -179,20 +185,25 @@ def build_heatmap(df: pd.DataFrame) -> HeatMap:
 
 
 def build_map(df: pd.DataFrame) -> Map:
-    """图6：宁波市行政区房价地图（geoJSON 内嵌，离线渲染）。"""
-    g = df.groupby("行政区")["单价"].mean().sort_values(ascending=False)
+    """图6：宁波市行政区房价地图（geoJSON 内嵌，离线渲染）。
+
+    口径说明：与图1一致采用单价中位数，Tooltip 附均价供对照。
+    """
+    g = df.groupby("行政区")["单价"].agg(["median", "mean"]).sort_values("median", ascending=False)
     m = Map(init_opts=_init(height="620px"))
-    m.add("平均单价(元/平)",
-          [[k, round(v)] for k, v in g.items()],
+    m.add("单价中位数(元/平)",
+          [[k, round(v)] for k, v in g["median"].items()],
           maptype="ningbo",
           is_map_symbol_show=False,
           label_opts=opts.LabelOpts(is_show=True),
           tooltip_opts=opts.TooltipOpts(formatter=JsCode(
-              "function(p){return p.name+'<br/>均价：'+(p.value||'-')+' 元/平';}")))
+              "function(p){var e=%s;var a=e[p.name]||'-';"
+              "return p.name+'<br/>中位数：'+(p.value||'-')+' 元/平<br/>均价：'+a+' 元/平';}" % json.dumps(
+                  {k: round(v) for k, v in g["mean"].items()}, ensure_ascii=False))))
     m.set_global_opts(
-        title_opts=opts.TitleOpts(title="宁波市各区县平均单价地图", subtitle="颜色越深均价越高（前湾新区为功能区，无官方边界不涂色）"),
+        title_opts=opts.TitleOpts(title="宁波市各区县单价中位数地图", subtitle="颜色越深中位数越高（前湾新区为功能区，无官方边界不涂色）"),
         visualmap_opts=opts.VisualMapOpts(
-            min_=int(g.min()), max_=int(g.max()), pos_left="2%", pos_bottom="5%",
+            min_=int(g["median"].min()), max_=int(g["median"].max()), pos_left="2%", pos_bottom="5%",
             range_color=[CYAN, GOLD, ORANGE]),
     )
     # 内嵌 geoJSON：模板会以 echarts.registerMap('ningbo', {...}) 内联注册，离线可用
