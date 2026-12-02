@@ -3,6 +3,9 @@ analysis/stats.json
 visualization/output/
 visualization/ningbo_dashboard.html
 
+# Chrome CDP 调试用户数据目录（本地登录态，不提交）
+.chrome-cdp/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
