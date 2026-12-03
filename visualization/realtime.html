@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>宁波市二手房实时挂牌监控 — 加分项模块5</title>
+  <!--
+    成员C · 第6周加分项「ECharts 节流 +6」
+    对接 realtime/server.py（ws://localhost:8000/ws）
+    推送消息字段（见 server.py 顶部注释）：
+      tps          每秒挂牌频次
+      avg_price    滑动窗口平均单价（元/平）
+      window_count 滑动窗口内累计事件数
+      alerts       最近异常告警 [{time,district,community,price,district_avg,reason}]
+      recent       最近挂牌事件 [{小区,行政区,户型,面积,总价(万),单价,ts}]
+    启动：python realtime/server.py 后，直接用浏览器打开本页（file:// 或任意静态服务器）。
+  -->
+  <script src="./echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --line: #21262d;
+      --accent: #58a6ff;
+      --gold: #d29922;
+      --red: #f85149;
+      --green: #3fb950;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 18px 28px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    header h1 { font-size: 22px; font-weight: 600; letter-spacing: .5px; }
+    header h1 span { color: var(--accent); }
+    header .meta { color: var(--muted); font-size: 13px; }
+    #conn-state { font-weight: 600; }
+    #conn-state.on { color: var(--green); }
+    #conn-state.off { color: var(--red); }
+
+    /* KPI 栏 */
+    .kpi-row { display: flex; gap: 16px; padding: 16px 28px 0; }
+    .kpi {
+      flex: 1;
+      background: var(--card);
+      border-radius: 10px;
+      padding: 14px 18px;
+      border: 1px solid var(--line);
+    }
+    .kpi .label { color: var(--muted); font-size: 13px; }
+    .kpi .value { font-size: 28px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi .value.accent { color: var(--accent); }
+    .kpi .value.gold { color: var(--gold); }
+
+    /* 主区：左图 + 右侧告警/挂牌 */
+    .grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 58% 1fr;
+      gap: 16px;
+      padding: 16px 28px 20px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .panel h2 { font-size: 14px; color: var(--muted); font-weight: 500; margin-bottom: 8px; }
+    #price-chart { flex: 1; min-height: 300px; }
+    .sub-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+    /* 告警列表 */
+    #alerts { flex: 1; overflow-y: auto; font-size: 13px; }
+    .alert-item {
+      padding: 8px 10px;
+      border-left: 3px solid var(--red);
+      background: rgba(248, 81, 73, .08);
+      border-radius: 6px;
+      margin-bottom: 8px;
+      line-height: 1.5;
+    }
+    .alert-item .t { color: var(--muted); font-size: 12px; }
+
+    /* 最新挂牌表 */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 500; }
+    td.num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>宁波市二手房 <span>实时挂牌监控</span></h1>
+    <div class="meta">
+      连接状态：<span id="conn-state" class="off">未连接</span>
+      ｜ 数据源：clean_data.csv 回放 ｜ <span id="last-ts">--</span>
+    </div>
+  </header>
+
+  <div class="kpi-row">
+    <div class="kpi"><div class="label">挂牌频次（TPS）</div><div class="value accent" id="kpi-tps">--</div></div>
+    <div class="kpi"><div class="label">窗口平均单价（元/平）</div><div class="value gold" id="kpi-avg">--</div></div>
+    <div class="kpi"><div class="label">窗口累计事件</div><div class="value" id="kpi-count">--</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>滑动窗口平均单价趋势（30s 窗口）</h2>
+      <div id="price-chart"></div>
+    </div>
+    <div class="grid" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="panel sub-panel">
+        <h2>异常告警（单价超区域均价 2 倍）</h2>
+        <div id="alerts"><div class="alert-item t" style="color:var(--muted); background:none; border:none;">暂无告警</div></div>
+      </div>
+      <div class="panel sub-panel">
+        <h2>最新挂牌</h2>
+        <table>
+          <thead><tr><th>小区</th><th>行政区</th><th>户型</th><th>面积</th><th>总价(万)</th><th>单价</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  var WS_URL = "ws://localhost:8000/ws";
+  var RENDER_INTERVAL = 1000;   // 渲染节流间隔（ms），500~1000 之间满足得分点
+  var RECONNECT_BASE = 2000;    // 重连起始退避（ms）
+  var RECONNECT_MAX = 30000;    // 重连最大退避（ms）
+
+  var connEl = document.getElementById("conn-state");
+  var chart = echarts.init(document.getElementById("price-chart"));
+  var trendX = [];   // 时间标签
+  var trendY = [];   // 窗口均价
+  var latest = null;          // 最新一帧数据
+  var dirty = false;          // 有未渲染的新数据
+  var reconnectDelay = RECONNECT_BASE;
+
+  // ---------- ECharts：均价趋势 ----------
+  function initChart() {
+    chart.setOption({
+      animation: true,
+      tooltip: { trigger: "axis" },
+      xAxis: { type: "category", data: trendX, axisLine: { lineStyle: { color: "#30363d" } }, axisLabel: { color: "#8b949e" } },
+      yAxis: { type: "value", name: "元/平", splitLine: { lineStyle: { color: "#21262d" } }, axisLabel: { color: "#8b949e" } },
+      grid: { left: 60, right: 20, top: 36, bottom: 28 },
+      series: [{
+        name: "窗口均价",
+        type: "line",
+        smooth: true,
+        symbol: "circle",
+        symbolSize: 5,
+        data: trendY,
+        lineStyle: { color: "#58a6ff", width: 2 },
+        itemStyle: { color: "#58a6ff" },
+        areaStyle: { color: "rgba(88,166,255,.12)" }
+      }]
+    });
+  }
+
+  // ---------- 渲染节流：有新数据才重绘，固定 1s 一帧 ----------
+  setInterval(function () {
+    if (!dirty || !latest) return;
+    dirty = false;
+    render(latest);
+  }, RENDER_INTERVAL);
+
+  function render(m) {
+    document.getElementById("kpi-tps").textContent = m.tps;
+    document.getElementById("kpi-avg").textContent = m.avg_price;
+    document.getElementById("kpi-count").textContent = m.window_count;
+    document.getElementById("last-ts").textContent =
+      new Date(m.ts * 1000).toLocaleTimeString("zh-CN", { hour12: false });
+
+    // 趋势图：最多保留 60 个点
+    var t = new Date(m.ts * 1000).toLocaleTimeString("zh-CN", { hour12: false }).replace(/^\d{2}:/, "");
+    trendX.push(t); trendY.push(m.avg_price);
+    if (trendX.length > 60) { trendX.shift(); trendY.shift(); }
+    chart.setOption({ xAxis: { data: trendX }, series: [{ data: trendY }] });
+
+    renderAlerts(m.alerts || []);
+    renderRecent(m.recent || []);
+  }
+
+  function renderAlerts(alerts) {
+    var box = document.getElementById("alerts");
+    if (!alerts.length) return;
+    box.innerHTML = alerts.slice(-20).reverse().map(function (a) {
+      return '<div class="alert-item"><span class="t">' + a.time + "</span> " +
+        a.district + " · " + a.community +
+        "：单价 <b>" + a.price + "</b> 元/平（区域均价 " + a.district_avg + "）<br>" +
+        '<span class="t">' + a.reason + "</span></div>";
+    }).join("");
+  }
+
+  function renderRecent(recent) {
+    var tb = document.getElementById("recent");
+    tb.innerHTML = recent.slice().reverse().map(function (r) {
+      return "<tr><td>" + r["小区"] + "</td><td>" + r["行政区"] + "</td><td>" + r["户型"] +
+        '</td><td class="num">' + r["面积"] + '</td><td class="num">' + r["总价(万)"] +
+        '</td><td class="num accent">' + r["单价"] + "</td></tr>";
+    }).join("");
+  }
+
+  // ---------- WebSocket：断线自动重连（指数退避） ----------
+  function setConn(on, text) {
+    connEl.className = on ? "on" : "off";
+    connEl.textContent = text;
+  }
+
+  function connect() {
+    var ws = new WebSocket(WS_URL);
+    ws.onopen = function () {
+      reconnectDelay = RECONNECT_BASE;          // 连上即重置退避
+      setConn(true, "已连接");
+      ws.send("ping");                          // 触发服务端 receive 循环
+    };
+    ws.onmessage = function (ev) {
+      latest = JSON.parse(ev.data);
+      dirty = true;                             // 交给节流器统一渲染
+    };
+    ws.onclose = scheduleReconnect;
+    ws.onerror = function () { ws.close(); };
+  }
+
+  function scheduleReconnect() {
+    setConn(false, "重连中(" + Math.round(reconnectDelay / 1000) + "s)");
+    setTimeout(function () {
+      reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX);
+      connect();
+    }, reconnectDelay);
+  }
+
+  window.addEventListener("resize", function () { chart.resize(); });
+  initChart();
+  connect();
+})();
+</script>
+</body>
+</html>
