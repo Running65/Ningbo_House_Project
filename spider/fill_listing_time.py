@@ -28,7 +28,7 @@ from bs4 import BeautifulSoup
 
 CLEAN_DATA = "data/processed/clean_data.csv"
 RESULT = "data/raw/listing_time_result.csv"
-DELAY_RANGE = (6, 6)          # 折中：比 10~15 快，比封号的 3~4 安全
+DELAY_RANGE = (8, 8)          # 固定 8 秒：1 小时内跑完 335 条，兼顾安全
 FIELDS = ["房源链接", "挂牌日期", "状态"]
 
 
