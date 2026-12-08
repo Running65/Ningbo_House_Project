@@ -3,47 +3,51 @@
 <head>
 <meta charset="UTF-8">
 <title>宁波市二手房 · 购房推荐</title>
+<link rel="stylesheet" href="./aurora.css?v=3">
+<script src="./ripple.js?v=3"></script>
 <style>
-  body { background:#0f1c3f; color:#dce6f5; font-family:"Microsoft YaHei","PingFang SC",sans-serif; margin:0; }
+  body { background:transparent; color:#e6edf3; font-family:"PingFang SC","Microsoft YaHei",sans-serif; margin:0; }
   .wrap { max-width:1140px; margin:0 auto; padding:16px 24px 40px; }
-  h1 { font-size:22px; margin:14px 0 4px; color:#f6c344; }
-  .sub { color:#8ea0c4; font-size:13px; margin-bottom:14px; }
+  h1 { font-size:22px; margin:14px 0 4px; color:#d29922; }
+  .sub { color:#8b949e; font-size:13px; margin-bottom:14px; }
 
   /* 市场时机卡片 */
-  .market { background:#16264d; border:1px solid rgba(55,198,255,.25); border-radius:8px;
+  .market { background:#161b22; border:1px solid rgba(88,166,255,.25); border-radius:8px;
             padding:14px 18px; margin-bottom:14px; display:flex; gap:24px; align-items:center; }
-  .market .verdict { font-size:20px; font-weight:bold; color:#37c6ff; white-space:nowrap; }
-  .market .detail { font-size:13px; color:#8ea0c4; line-height:1.7; }
-  .market .detail b { color:#dce6f5; }
+  .market .verdict { font-size:20px; font-weight:bold; color:#58a6ff; white-space:nowrap; }
+  .market .detail { font-size:13px; color:#8b949e; line-height:1.7; }
+  .market .detail b { color:#e6edf3; }
 
   /* 条件表单 */
-  .form { background:#16264d; border:1px solid rgba(246,195,68,.25); border-radius:8px;
+  .form { background:#161b22; border:1px solid rgba(210,153,34,.25); border-radius:8px;
           padding:12px 18px; margin-bottom:14px; display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
-  .form label { font-size:13px; color:#8ea0c4; }
-  .form input, .form select { background:#0f1c3f; color:#dce6f5; border:1px solid #2a3f6e;
+  .form label { font-size:13px; color:#8b949e; }
+  .form input, .form select { background:#0d1117; color:#e6edf3; border:1px solid #2a3f6e;
           border-radius:4px; padding:5px 8px; font-size:13px; }
   .form input { width:70px; }
-  .form button { background:#f6c344; color:#0f1c3f; border:none; border-radius:4px;
+  .form button { background:#d29922; color:#0d1117; border:none; border-radius:4px;
           padding:6px 16px; font-size:13px; font-weight:bold; cursor:pointer; }
-  .form .count { margin-left:auto; font-size:13px; color:#8ea0c4; }
+  .form .count { margin-left:auto; font-size:13px; color:#8b949e; }
 
   /* 推荐卡片 */
   .cards { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
-  .card { background:#16264d; border:1px solid rgba(55,198,255,.18); border-radius:8px; padding:12px 16px; }
-  .card .title { font-size:15px; font-weight:bold; color:#f6c344; }
-  .card .score { float:right; color:#37c6ff; font-size:13px; }
-  .card .row { font-size:13px; color:#dce6f5; margin-top:6px; }
-  .card .row span { color:#8ea0c4; }
-  .card ul { margin:6px 0 0; padding-left:18px; font-size:12px; color:#8ea0c4; line-height:1.8; }
-  .empty { grid-column:1/-1; text-align:center; color:#8ea0c4; padding:30px 0;
+  .card { background:#161b22; border:1px solid rgba(88,166,255,.18); border-radius:8px; padding:12px 16px; transition:transform .25s ease, box-shadow .25s ease; }
+  .card:hover { transform:translateY(-3px); box-shadow:0 6px 18px rgba(0,0,0,.45), 0 0 14px rgba(88,166,255,.2); }
+  .card .title { font-size:15px; font-weight:bold; color:#d29922; }
+  .card .score { float:right; color:#58a6ff; font-size:13px; }
+  .card .row { font-size:13px; color:#e6edf3; margin-top:6px; }
+  .card .row span { color:#8b949e; }
+  .card ul { margin:6px 0 0; padding-left:18px; font-size:12px; color:#8b949e; line-height:1.8; }
+  .empty { grid-column:1/-1; text-align:center; color:#8b949e; padding:30px 0;
            border:1px dashed #2a3f6e; border-radius:8px; font-size:14px; }
 
   /* 挂牌时长分布 */
-  #durationChart { background:#16264d; border-radius:8px; margin-top:16px; }
-  .foot { color:#8ea0c4; font-size:12px; margin-top:14px; line-height:1.7; }
+  #durationChart { background:#161b22; border-radius:8px; margin-top:16px; }
+  .foot { color:#8b949e; font-size:12px; margin-top:14px; line-height:1.7; }
 </style>
 </head>
 <body>
+<div class="bg-aurora"><i></i><i></i><i></i></div>
 <div class="wrap">
   <h1>宁波市二手房 · 购房推荐</h1>
   <div class="sub">引擎：analysis/recommend.py（成员B）· 前端：visualization/recommend.html（成员C）</div>

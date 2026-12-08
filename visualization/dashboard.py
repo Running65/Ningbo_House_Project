@@ -19,17 +19,20 @@ import charts  # noqa: E402  同目录下的图表构建模块
 CurrentConfig.ONLINE_HOST = "./"  # echarts.min.js 与大屏同目录，离线可用
 
 KPI_HTML = """
+<link rel="stylesheet" href="./aurora.css?v=3">
+<script src="./ripple.js?v=3"></script>
 <style>
-  body { background:#0f1c3f; font-family:"Microsoft YaHei","PingFang SC",sans-serif; }
+  body { background:transparent; font-family:"Microsoft YaHei","PingFang SC",sans-serif; }
   .kpi-row { display:flex; gap:16px; padding:14px 24px; max-width:1140px; margin:0 auto; }
-  .kpi { flex:1; background:#16264d; border-radius:8px; padding:12px 18px;
-         border:1px solid rgba(55,198,255,.25); text-align:center; }
-  .kpi .label { color:#8ea0c4; font-size:13px; }
+  .kpi { flex:1; background:#161b22; border-radius:10px; padding:12px 18px;
+         border:1px solid #21262d; text-align:center; }
+  .kpi .label { color:#8b949e; font-size:13px; }
   .kpi .value { font-size:28px; font-weight:bold; margin-top:4px; }
-  .kpi.gold .value { color:#f6c344; } .kpi.cyan .value { color:#37c6ff; }
+  .kpi.gold .value { color:#d29922; } .kpi.cyan .value { color:#58a6ff; }
   .data-note { max-width:1140px; margin:0 auto; padding:0 24px 10px;
-               color:#8ea0c4; font-size:12px; }
+               color:#8b949e; font-size:12px; }
 </style>
+<div class="bg-aurora"><i></i><i></i><i></i></div>
 <div class="kpi-row">
   <div class="kpi cyan"><div class="label">在售房源（清洗后）</div><div class="value">{total} 套</div></div>
   <div class="kpi gold"><div class="label">全市平均单价</div><div class="value">{avg} 元/平</div></div>

@@ -1,0 +1,51 @@
+/* 流动极光背景：深色渐变基底 + 三团缓慢漂移的模糊光斑 */
+/* 用法：<head> 里 <link rel="stylesheet" href="./aurora.css">，
+         <body> 开头加 <div class="bg-aurora"><i></i><i></i><i></i></div> */
+.bg-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(160deg, #0a0e14 0%, #0d1526 45%, #0d1117 100%);
+}
+.bg-aurora::after {  /* 细网格，增强纵深感 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(88,166,255,.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(88,166,255,.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 75%);
+}
+.bg-aurora i {
+  position: absolute;
+  width: 55vw;
+  height: 55vw;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: .55;
+  will-change: transform;
+}
+.bg-aurora i:nth-child(1) {  /* 蓝：左上向右下漂 */
+  background: radial-gradient(circle, rgba(88,166,255,.75), transparent 62%);
+  top: -22%; left: -12%;
+  animation: drift1 36s ease-in-out infinite alternate;
+}
+.bg-aurora i:nth-child(2) {  /* 金：右下向左上漂 */
+  background: radial-gradient(circle, rgba(210,153,34,.55), transparent 62%);
+  bottom: -25%; right: -15%;
+  animation: drift2 48s ease-in-out infinite alternate;
+}
+.bg-aurora i:nth-child(3) {  /* 青蓝：中部缓慢巡游 */
+  background: radial-gradient(circle, rgba(61,127,184,.6), transparent 62%);
+  top: 30%; left: 55%;
+  animation: drift3 60s ease-in-out infinite alternate;
+}
+@keyframes drift1 { to { transform: translate(26vw, 18vh) scale(1.15); } }
+@keyframes drift2 { to { transform: translate(-22vw, -16vh) scale(1.1); } }
+@keyframes drift3 { to { transform: translate(-30vw, 12vh) scale(1.2); } }
+/* 注：不用 @media (prefers-reduced-motion) 停用动画——
+   Windows「减弱动态效果」开着时会连带极光一起消失 */

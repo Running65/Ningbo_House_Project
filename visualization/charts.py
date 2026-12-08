@@ -60,8 +60,18 @@ def kpi_data(df: pd.DataFrame) -> dict:
 
 
 def _init(height: str = "420px") -> opts.InitOpts:
+    # bg_color 透明：让 index/aurora.css?v=3 的流动极光背景透上来
     return opts.InitOpts(
-        theme=ThemeType.DARK, bg_color=BG_COLOR, width="1100px", height=height)
+        theme=ThemeType.DARK, bg_color="transparent", width="1100px", height=height)
+
+
+def _js_dict(d: dict) -> str:
+    """dict → 单引号键的 JS 对象字面量。
+
+    不能用 json.dumps：其 \" 转义进入 JsCode 后是非法 JS 语法，
+    会导致整个 <script> 报 SyntaxError、图表整块空白。
+    """
+    return "{%s}" % ", ".join("'%s': %s" % (k, v) for k, v in d.items())
 
 
 def build_bar(df: pd.DataFrame) -> Bar:
@@ -72,8 +82,8 @@ def build_bar(df: pd.DataFrame) -> Bar:
     """
     g = (df.groupby("行政区")["单价"].agg(["median", "mean", "count"])
          .sort_values("median", ascending=False))
-    extra = json.dumps({k: [round(v), int(c)] for k, v, c in
-                        zip(g.index, g["mean"], g["count"])}, ensure_ascii=False)
+    extra = _js_dict({k: [round(v), int(c)] for k, v, c in
+                      zip(g.index, g["mean"], g["count"])})
     return (
         Bar(init_opts=_init())
         .add_xaxis(g.index.tolist())
@@ -96,8 +106,8 @@ def build_pie(df: pd.DataFrame) -> Pie:
     """图2：总价区间占比饼图（6 档左闭右开，与 B 的 analysis.py price_bins 口径一致）。"""
     bins = [(0, 50, "50万以下"), (50, 100, "50-100万"), (100, 150, "100-150万"),
             (150, 200, "150-200万"), (200, 300, "200-300万"), (300, 10**9, "300万以上")]
-    data = [{"name": n, "value": int(((df["总价"] >= a) & (df["总价"] < b)).sum())}
-            for a, b, n in bins]
+    data = [[n, int(((df["总价"] >= a) & (df["总价"] < b)).sum())]
+            for a, b, n in bins]  # Pie.add 要 [名称, 数值] 对，传字典会渲染成占位符
     return (
         Pie(init_opts=_init())
         .add("房源数", data,
@@ -118,7 +128,9 @@ def build_scatter(df: pd.DataFrame) -> Scatter:
     vmax = round(float(df["单价"].max()))
     return (
         Scatter(init_opts=_init())
-        .add_xaxis(points)
+        .add_xaxis([])  # pyecharts 内部要求先有 xaxis，再挂 [面积, 单价] 点对
+        .add_yaxis("房源", points, symbol_size=6,
+                   label_opts=opts.LabelOpts(is_show=False))
         .set_global_opts(
             title_opts=opts.TitleOpts(title="面积与单价关系"),
             xaxis_opts=opts.AxisOpts(name="面积(㎡)", type_="value", splitline_opts=opts.SplitLineOpts(is_show=True)),
@@ -166,7 +178,7 @@ def build_heatmap(df: pd.DataFrame) -> HeatMap:
     labels = ["总价(万)", "单价(元/平)", "面积"]
     corr = df[["总价", "单价", "面积值"]].corr(method="pearson")
     data = [[i, j, round(float(corr.iloc[i, j]), 3)] for i in range(3) for j in range(3)]
-    labels_js = json.dumps(labels, ensure_ascii=False)
+    labels_js = "['%s']" % "', '".join(labels)  # 同 _js_dict：避免 \" 转义破坏 JsCode
     return (
         HeatMap(init_opts=_init(height="380px"))
         .add_xaxis(labels)
@@ -198,8 +210,8 @@ def build_map(df: pd.DataFrame) -> Map:
           label_opts=opts.LabelOpts(is_show=True),
           tooltip_opts=opts.TooltipOpts(formatter=JsCode(
               "function(p){var e=%s;var a=e[p.name]||'-';"
-              "return p.name+'<br/>中位数：'+(p.value||'-')+' 元/平<br/>均价：'+a+' 元/平';}" % json.dumps(
-                  {k: round(v) for k, v in g["mean"].items()}, ensure_ascii=False))))
+              "return p.name+'<br/>中位数：'+(p.value||'-')+' 元/平<br/>均价：'+a+' 元/平';}" % _js_dict(
+                  {k: round(v) for k, v in g["mean"].items()}))))
     m.set_global_opts(
         title_opts=opts.TitleOpts(title="宁波市各区县单价中位数地图", subtitle="颜色越深中位数越高（前湾新区为功能区，无官方边界不涂色）"),
         visualmap_opts=opts.VisualMapOpts(

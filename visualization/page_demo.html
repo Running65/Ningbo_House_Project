@@ -6,6 +6,8 @@
   <script src="./echarts.min.js"></script>
   <script src="./real_data.js"></script>
   <script src="./ningbo_geo.js"></script>
+  <link rel="stylesheet" href="./aurora.css?v=3">
+  <script src="./ripple.js?v=3"></script>
   <style>
     :root {
       --bg: #0d1117;
@@ -18,7 +20,10 @@
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      background: var(--bg);
+      background:
+        radial-gradient(1200px 500px at 50% -10%, rgba(88,166,255,.10), transparent 60%),
+        radial-gradient(900px 400px at 100% 100%, rgba(210,153,34,.06), transparent 60%),
+        var(--bg);
       color: var(--text);
       font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
       min-height: 100vh;
@@ -48,6 +53,12 @@
       border-radius: 10px;
       padding: 14px 18px;
       border: 1px solid var(--line);
+      transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+    }
+    .kpi:hover {
+      transform: translateY(-3px);
+      border-color: rgba(88,166,255,.6);
+      box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 14px rgba(88,166,255,.25);
     }
     .kpi .label { color: var(--muted); font-size: 13px; }
     .kpi .value { font-size: 28px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
@@ -68,7 +79,17 @@
       display: flex;
       flex-direction: column;
       min-height: 0;
+      animation: rise .6s ease backwards;
     }
+    /* 面板依次上浮入场 */
+    .kpi-row .kpi:nth-child(1) { animation: rise .5s ease backwards; }
+    .kpi-row .kpi:nth-child(2) { animation: rise .5s .08s ease backwards; }
+    .kpi-row .kpi:nth-child(3) { animation: rise .5s .16s ease backwards; }
+    .kpi-row .kpi:nth-child(4) { animation: rise .5s .24s ease backwards; }
+    .grid .col:nth-child(1) .panel { animation-delay: .15s; }
+    .grid .col:nth-child(2) .panel { animation-delay: .3s; }
+    .grid .col:nth-child(3) .panel { animation-delay: .45s; }
+    @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
     .panel h2 {
       font-size: 14px;
       padding: 12px 16px 0;
@@ -89,6 +110,7 @@
   </style>
 </head>
 <body>
+  <div class="bg-aurora"><i></i><i></i><i></i></div>
   <header>
     <h1>宁波市二手房市场价格<span>洞察</span></h1>
     <div class="meta">数据截至 2026-11-25 · 宁波二手房项目小组（成员 A/B/C）</div>
@@ -261,6 +283,20 @@ charts.chart5.setOption({
 });
 
 window.addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));
+
+// ---- KPI 数字滚动动画：从 0 滚到目标值，保留千位逗号 ----
+document.querySelectorAll('.kpi .value').forEach(el => {
+  const target = parseFloat(el.textContent.replace(/,/g, ''));
+  if (isNaN(target)) return;                     // 非数值（如「11」以外的文本）跳过
+  const dur = 1200, t0 = performance.now();
+  const fmt = n => Math.round(n).toLocaleString('en-US');
+  const tick = t => {
+    const k = Math.min((t - t0) / dur, 1);
+    el.textContent = fmt(target * (1 - Math.pow(1 - k, 3)));  // easeOutCubic
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+});
 </script>
 </body>
 </html>
