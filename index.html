@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>宁波市二手房项目 · 前端总览</title>
+<link rel="stylesheet" href="./visualization/aurora.css?v=3">
+<script src="./visualization/ripple.js?v=3"></script>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --text:#e6edf3; --muted:#8b949e; --line:#21262d; --accent:#58a6ff; --gold:#d29922; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:
+      radial-gradient(1200px 500px at 50% -10%, rgba(88,166,255,.10), transparent 60%),
+      radial-gradient(900px 400px at 100% 100%, rgba(210,153,34,.06), transparent 60%),
+      var(--bg);
+    color:var(--text); font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+    height:100vh; display:flex; flex-direction:column;
+  }
+  header {
+    display:flex; align-items:center; gap:24px; padding:14px 28px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(22,27,34,.9), rgba(22,27,34,.4));
+  }
+  header h1 { font-size:18px; font-weight:600; letter-spacing:.5px;
+    background:linear-gradient(90deg, #e6edf3, #58a6ff);
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+  .tabs { display:flex; gap:8px; margin-left:auto; }
+  .tabs button {
+    background:var(--card); color:var(--muted); border:1px solid var(--line);
+    border-radius:8px; padding:7px 18px; font-size:13px; cursor:pointer;
+    transition:all .25s ease; position:relative; overflow:hidden;
+  }
+  .tabs button:hover { color:var(--text); border-color:var(--accent); transform:translateY(-1px); }
+  .tabs button.active {
+    color:var(--accent); border-color:var(--accent);
+    box-shadow:0 0 12px rgba(88,166,255,.35), inset 0 0 8px rgba(88,166,255,.12);
+  }
+  .tabs button.active::after {  /* 激活 Tab 底部呼吸光条 */
+    content:""; position:absolute; left:20%; right:20%; bottom:0; height:2px;
+    background:linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation:glide 2.4s ease-in-out infinite;
+  }
+  @keyframes glide { 0%,100% { opacity:.4; } 50% { opacity:1; } }
+  #frame { flex:1; width:100%; border:none; background:transparent; animation:fadein .45s ease; }
+  @keyframes fadein { from { opacity:0; } to { opacity:1; } }
+  .tip { font-size:12px; color:var(--muted); opacity:.8; }
+</style>
+</head>
+<body>
+<div class="bg-aurora"><i></i><i></i><i></i></div>
+<header>
+  <h1>宁波市二手房市场价格洞察 · 前端总览</h1>
+  <div class="tabs">
+    <button class="active" data-src="visualization/page_demo.html">价格大屏</button>
+    <button data-src="visualization/ningbo_dashboard.html">Pyecharts 版大屏</button>
+    <button data-src="visualization/recommend.html">购房推荐</button>
+    <button data-src="visualization/realtime.html">实时监控</button>
+  </div>
+  <div class="tip">实时监控需先运行 python realtime/server.py</div>
+</header>
+<iframe id="frame" src="visualization/page_demo.html?v=3"></iframe>
+<script>
+  const frame = document.getElementById('frame');
+  const btns = document.querySelectorAll('.tabs button');
+  btns.forEach(b => b.addEventListener('click', () => {
+    btns.forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    frame.src = b.dataset.src + '?v=3';   // 版本参数避免浏览器用缓存的旧页面
+  }));
+</script>
+</body>
+</html>
