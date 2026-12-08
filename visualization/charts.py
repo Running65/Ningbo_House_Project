@@ -228,6 +228,21 @@ def build_map(df: pd.DataFrame) -> Map:
     return m
 
 
+def _inject_aurora(path: Path) -> None:
+    """给单图预览页注入流动极光背景（与大屏保持同一视觉）。"""
+    html = path.read_text(encoding="utf-8")
+    if "bg-aurora" in html:
+        return  # 已注入过，避免重复
+    html = html.replace(
+        "</head>", '<link rel="stylesheet" href="../aurora.css"></head>', 1)
+    # pyecharts 模板的 body 标签形如 <body >，这里锚定首个图表容器 div 前插入
+    html = html.replace(
+        "<div id=",
+        '<div class="bg-aurora"><i></i><i></i><i></i></div>'
+        '<style>body{background:transparent;}</style><div id=', 1)
+    path.write_text(html, encoding="utf-8")
+
+
 if __name__ == "__main__":
     CurrentConfig.ONLINE_HOST = "../"  # output/ 的上级目录即 visualization/echarts.min.js
     OUTPUT_DIR.mkdir(exist_ok=True)
@@ -236,4 +251,5 @@ if __name__ == "__main__":
                   build_box(data), build_heatmap(data), build_map(data)):
         path = OUTPUT_DIR / f"{chart.__class__.__name__.lower()}.html"
         chart.render(str(path))
+        _inject_aurora(path)
         print(f"已生成 {path}")

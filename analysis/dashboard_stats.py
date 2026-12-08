@@ -45,7 +45,7 @@ with open('analysis/stats.json', 'w', encoding='utf-8') as f:
     json.dump(stats, f, ensure_ascii=False, indent=1)
 
 # 同步生成大屏引用的数据文件（analysis.py → 图表统计数据 的交付形式）
-js = "// 由 analysis/dashboard_stats.py 自动生成，勿手改；数据源 data/processed/clean_data.csv（B 清洗后口径，1096 条）\n"
+js = "// 由 analysis/dashboard_stats.py 自动生成，勿手改；数据源 data/processed/clean_data.csv（B 清洗后口径，%d 条）\n" % stats['total']
 js += "const KPI = {total:%d, avgPrice:%d, medianPrice:%d, districts:%d};\n" % (
     stats['total'], stats['avgPrice'], stats['medianPrice'], stats['districts'])
 js += "const DISTRICT_MED = %s;\n" % json.dumps(stats['districtMed'], ensure_ascii=False)
