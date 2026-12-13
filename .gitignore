@@ -1,7 +1,7 @@
 # 项目生成物（调试/中间文件，不提交）
 analysis/stats.json
 visualization/output/
-visualization/ningbo_dashboard.html
+# 注：visualization/ningbo_dashboard.html 为可交互大屏交付物，已入库（组员 clone 即用）
 
 # Chrome CDP 调试用户数据目录（本地登录态，不提交）
 .chrome-cdp*/
