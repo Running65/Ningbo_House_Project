@@ -34,12 +34,16 @@
 import asyncio
 import csv
 import os
+import sys
 import time
-from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+
+# analytics.py 与本文件同目录（成员 B 的流式计算模块，已从最小实现抽出增强）
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from analytics import StreamAnalytics  # noqa: E402
 
 # ==================== 配置区 ====================
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -91,52 +95,9 @@ class SimulatedStream:
         }
 
 
-# ==================== 流式计算（最小实现，B 后续接管） ====================
-class StreamAnalytics:
-    """流式计算：deque 定长缓冲队列 + TPS + 滑动窗口均价 + 异常告警。
-
-    说明：此为实现「模块5 流式计算」的最小可运行版本，成员 B 会将其抽到
-    realtime/analytics.py 并增强（更多指标、更细阈值），届时 server 改为 import。
-    """
-
-    def __init__(self, district_avg, window=WINDOW_SECONDS, maxlen=QUEUE_MAXLEN):
-        self.district_avg = district_avg
-        self.window = window
-        self.events = deque(maxlen=maxlen)   # 定长缓冲队列
-        self.alerts = deque(maxlen=20)       # 最近告警
-
-    def add(self, event):
-        """处理一条挂牌事件，更新流式指标。"""
-        self.events.append(event)
-        avg = self.district_avg.get(event["行政区"])
-        if avg and event["单价"] > avg * ALERT_RATIO:
-            self.alerts.append({
-                "time": datetime.now().strftime("%H:%M:%S"),
-                "district": event["行政区"],
-                "community": event["小区"],
-                "price": event["单价"],
-                "district_avg": round(avg),
-                "reason": f"单价超区域均价{ALERT_RATIO:.0f}倍",
-            })
-
-    def snapshot(self):
-        """当前聚合指标快照（TPS 取最近 1 秒，均价取滑动窗口）。"""
-        now = time.time()
-        # TPS：最近 1 秒内事件数
-        tps = sum(1 for e in self.events if now - e["ts"] <= 1.0)
-        # 滑动窗口内的事件
-        window_events = [e for e in self.events if now - e["ts"] <= self.window]
-        prices = [e["单价"] for e in window_events]
-        avg_price = round(sum(prices) / len(prices)) if prices else 0
-        return {
-            "type": "metrics",
-            "ts": now,
-            "tps": tps,
-            "avg_price": avg_price,
-            "window_count": len(window_events),
-            "alerts": list(self.alerts)[-5:],
-            "recent": list(self.events)[-10:],
-        }
+# ==================== 流式计算 ====================
+# StreamAnalytics 已由成员 B 抽出到 realtime/analytics.py 并增强
+# （峰值TPS、窗口中位数、告警分级），本文件通过 import 接入。
 
 
 # ==================== FastAPI 应用 ====================
