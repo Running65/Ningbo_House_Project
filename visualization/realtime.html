@@ -8,9 +8,12 @@
     对接 realtime/server.py（ws://localhost:8000/ws）
     推送消息字段（见 server.py 顶部注释）：
       tps          每秒挂牌频次
+      peak_tps     滑动窗口内最高 1 秒事件数（成员B流式计算新增）
       avg_price    滑动窗口平均单价（元/平）
+      median_price 窗口中位数单价（成员B流式计算新增）
       window_count 滑动窗口内累计事件数
-      alerts       最近异常告警 [{time,district,community,price,district_avg,reason}]
+      alerts       最近异常告警 [{time,district,community,price,district_avg,level,reason}]
+                   level 为告警分级：提醒（超区域均价2倍）/ 严重（3倍以上）
       recent       最近挂牌事件 [{小区,行政区,户型,面积,总价(万),单价,ts}]
     启动：python realtime/server.py 后，直接用浏览器打开本页（file:// 或任意静态服务器）。
   -->
@@ -98,6 +101,14 @@
       line-height: 1.5;
     }
     .alert-item .t { color: var(--muted); font-size: 12px; }
+    .alert-item.warn  { border-left-color: var(--gold); background: rgba(210, 153, 34, .08); }
+    .alert-item.severe { border-left-color: var(--red); }
+    .alert-item .level {
+      display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px;
+      margin-right: 4px; color: #fff;
+    }
+    .alert-item .level.warn { background: var(--gold); }
+    .alert-item .level.severe { background: var(--red); }
 
     /* 最新挂牌表 */
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -119,6 +130,8 @@
   <div class="kpi-row">
     <div class="kpi"><div class="label">挂牌频次（TPS）</div><div class="value accent" id="kpi-tps">--</div></div>
     <div class="kpi"><div class="label">窗口平均单价（元/平）</div><div class="value gold" id="kpi-avg">--</div></div>
+    <div class="kpi"><div class="label">中位数单价（元/平）</div><div class="value gold" id="kpi-median">--</div></div>
+    <div class="kpi"><div class="label">峰值 TPS</div><div class="value accent" id="kpi-peak">--</div></div>
     <div class="kpi"><div class="label">窗口累计事件</div><div class="value" id="kpi-count">--</div></div>
   </div>
 
@@ -129,7 +142,7 @@
     </div>
     <div class="grid" style="display:flex; flex-direction:column; gap:16px;">
       <div class="panel sub-panel">
-        <h2>异常告警（单价超区域均价 2 倍）</h2>
+        <h2>异常告警（超区域均价 2 倍=提醒，3 倍以上=严重）</h2>
         <div id="alerts"><div class="alert-item t" style="color:var(--muted); background:none; border:none;">暂无告警</div></div>
       </div>
       <div class="panel sub-panel">
@@ -189,7 +202,9 @@
 
   function render(m) {
     document.getElementById("kpi-tps").textContent = m.tps;
+    document.getElementById("kpi-peak").textContent = m.peak_tps != null ? m.peak_tps : "--";
     document.getElementById("kpi-avg").textContent = m.avg_price;
+    document.getElementById("kpi-median").textContent = m.median_price != null ? m.median_price : "--";
     document.getElementById("kpi-count").textContent = m.window_count;
     document.getElementById("last-ts").textContent =
       new Date(m.ts * 1000).toLocaleTimeString("zh-CN", { hour12: false });
@@ -208,7 +223,10 @@
     var box = document.getElementById("alerts");
     if (!alerts.length) return;
     box.innerHTML = alerts.slice(-20).reverse().map(function (a) {
-      return '<div class="alert-item"><span class="t">' + a.time + "</span> " +
+      var severe = a.level !== "提醒";           // 新服务端分级：提醒/严重；旧字段无 level 仍按严重红色显示
+      return '<div class="alert-item ' + (severe ? "severe" : "warn") + '">' +
+        '<span class="level ' + (severe ? "severe" : "warn") + '">' + (a.level || "严重") + "</span>" +
+        '<span class="t">' + a.time + "</span> " +
         a.district + " · " + a.community +
         "：单价 <b>" + a.price + "</b> 元/平（区域均价 " + a.district_avg + "）<br>" +
         '<span class="t">' + a.reason + "</span></div>";
